@@ -24,7 +24,21 @@ Phase 0 of the same roadmap (spec 015: CI formatting the whole module, a `confor
 against the runner, releases with binaries on `v*` tags, adr/003 on the single source of truth
 and the `spec-tasks-done` doctor warning) is `.trilha/specs/015-fase-0-do-roadmap.md`.
 
+## Watching
+
+- A2A 1.0 (Agent2Agent): 1.0.0 released 2026-03-12 and 1.0.1 on 2026-05-28 (github.com/a2aproject/A2A); this protocol does not implement it, revisit when trilha-cloud needs agent-to-agent interop.
+- MCP revision 2026-07-28 (stateless, `server/discover`): plan in issue #21, not implemented.
+
 ## Delivered in 0.4
+
+### 0.4.1 — MCP version negotiation, Dependabot
+
+`trilha-spec mcp` negotiates the MCP revision (#20): it answers 2025-03-26, 2025-06-18 or
+2025-11-25 when the client asks for it and 2025-11-25 otherwise (before, always 2025-03-26),
+and accepts JSON-RPC batches (2025-03-26 stdio; `initialize` is refused inside one).
+Not implemented because optional and unused: structured tool output, resource links, icons,
+`title`/`description` in `serverInfo`, MCP tasks, elicitation and `tools/list_changed`.
+Dependabot watches `gomod` and `github-actions` weekly. The protocol stays 0.4.
 
 ### 0.4.0 — protocol 0.4 (spec 016)
 

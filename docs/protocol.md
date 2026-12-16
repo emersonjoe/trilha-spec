@@ -248,8 +248,9 @@ a runner may add others), `command`, `model`, `tools` ⊂ {read, write, run, git
 
 ## 8. MCP
 
-`trilha-spec mcp` serves JSON-RPC 2.0 over stdio, newline-delimited, MCP revision 2025-03-26,
-capability `tools` only.
+`trilha-spec mcp` serves JSON-RPC 2.0 over stdio, newline-delimited, MCP revisions 2025-11-25, 2025-06-18 and
+2025-03-26 (the client's requested revision is answered when supported, otherwise 2025-11-25),
+capability `tools` only. Revision 2026-07-28 is not implemented (issue #21).
 
 | Tool | Write? | Arguments |
 |---|---|---|
