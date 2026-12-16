@@ -103,3 +103,65 @@ func TestStdioRoundTrip(t *testing.T) {
 		t.Fatalf("paused next: %s", out.String())
 	}
 }
+
+func initVersion(t *testing.T, params string) string {
+	t.Helper()
+	s := NewServer("trilha-spec", "test")
+	out := s.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":`+params+`}`))
+	var resp struct {
+		Result struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		} `json:"result"`
+		Error *rpcError `json:"error"`
+	}
+	if err := json.Unmarshal(out, &resp); err != nil || resp.Error != nil {
+		t.Fatalf("initialize: %s", out)
+	}
+	return resp.Result.ProtocolVersion
+}
+
+// Version negotiation (lifecycle, identical in the three revisions): the
+// server answers the requested version when it supports it.
+func TestInitializeEchoesSupportedVersions(t *testing.T) {
+	for _, v := range []string{"2025-03-26", "2025-06-18", "2025-11-25"} {
+		got := initVersion(t, `{"protocolVersion":"`+v+`","capabilities":{},"clientInfo":{"name":"c","version":"1"}}`)
+		if got != v {
+			t.Errorf("requested %s, answered %s", v, got)
+		}
+	}
+}
+
+// Otherwise it answers the latest version it supports, and the client decides
+// whether to disconnect.
+func TestInitializeUnknownVersionAnswersLatest(t *testing.T) {
+	for _, params := range []string{
+		`{"protocolVersion":"2024-11-05"}`,
+		`{"protocolVersion":"2099-01-01"}`,
+		`{"protocolVersion":42}`,
+		`{}`,
+	} {
+		if got := initVersion(t, params); got != "2025-11-25" {
+			t.Errorf("%s answered %s", params, got)
+		}
+	}
+}
+
+// 2025-03-26 allows JSON-RPC batches on stdio; later revisions removed them
+// but a server that still answers one harms no one. initialize is never batched.
+func TestBatch(t *testing.T) {
+	s := NewServer("trilha-spec", "test")
+	out := s.Handle(context.Background(), []byte(`[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"initialize","params":{}}]`))
+	var rs []response
+	if err := json.Unmarshal(out, &rs); err != nil || len(rs) != 2 {
+		t.Fatalf("batch: %s", out)
+	}
+	if rs[0].Error != nil || rs[1].Error == nil || rs[1].Error.Code != codeInvalidRequest {
+		t.Fatalf("batch: %s", out)
+	}
+	if out := s.Handle(context.Background(), []byte(`[{"jsonrpc":"2.0","method":"notifications/initialized"}]`)); out != nil {
+		t.Fatalf("all-notification batch answered: %s", out)
+	}
+	if out := s.Handle(context.Background(), []byte(`[]`)); !strings.Contains(string(out), "-32600") {
+		t.Fatalf("empty batch: %s", out)
+	}
+}

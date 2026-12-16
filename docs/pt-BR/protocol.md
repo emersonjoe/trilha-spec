@@ -251,8 +251,9 @@ network}, `constraints[]`. O protocolo carrega o manifesto; fazê-lo valer é pa
 
 ## 8. MCP
 
-`trilha-spec mcp` serve JSON-RPC 2.0 por stdio, uma mensagem por linha, revisão MCP
-2025-03-26, só a capacidade `tools`.
+`trilha-spec mcp` serve JSON-RPC 2.0 por stdio, uma mensagem por linha, revisões MCP
+2025-11-25, 2025-06-18 e 2025-03-26 (a revisão pedida pelo cliente é respondida quando suportada,
+senão 2025-11-25), só a capacidade `tools`. A revisão 2026-07-28 não está implementada (issue #21).
 
 | Ferramenta | Escreve? | Argumentos |
 |---|---|---|

@@ -16,8 +16,24 @@ import (
 	"sync"
 )
 
-// ProtocolVersion is the MCP revision implemented.
-const ProtocolVersion = "2025-03-26"
+// ProtocolVersion is the newest MCP revision implemented, the one answered
+// when a client asks for a revision this server does not know.
+const ProtocolVersion = "2025-11-25"
+
+// SupportedVersions lists the revisions the server negotiates, newest first.
+// The three share the stdio framing and the initialize/tools surface used here.
+var SupportedVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26"}
+
+// negotiate follows the lifecycle page, identical in the three revisions: the
+// requested version when supported, otherwise the latest supported one.
+func negotiate(requested string) string {
+	for _, v := range SupportedVersions {
+		if v == requested {
+			return v
+		}
+	}
+	return ProtocolVersion
+}
 
 // ToolFunc executes a tool with the model's JSON arguments and answers text
 // for the model. An error is reported to the model, not to the host.
@@ -106,6 +122,35 @@ type CallResult struct {
 
 // Handle processes one JSON-RPC message; nil means no reply (notification).
 func (s *Server) Handle(ctx context.Context, msg []byte) []byte {
+	if t := bytes.TrimSpace(msg); len(t) > 0 && t[0] == '[' {
+		return s.handleBatch(ctx, t)
+	}
+	return s.handle(ctx, msg, false)
+}
+
+// handleBatch answers a JSON-RPC batch, which 2025-03-26 allows on stdio
+// (later revisions removed it). initialize must not be part of one.
+func (s *Server) handleBatch(ctx context.Context, msg []byte) []byte {
+	var items []json.RawMessage
+	if err := json.Unmarshal(msg, &items); err != nil {
+		return mustJSON(response{JSONRPC: "2.0", Error: &rpcError{Code: codeParse, Message: "parse error"}})
+	}
+	if len(items) == 0 {
+		return mustJSON(response{JSONRPC: "2.0", Error: &rpcError{Code: codeInvalidRequest, Message: "invalid request"}})
+	}
+	var out []json.RawMessage
+	for _, it := range items {
+		if r := s.handle(ctx, it, true); r != nil {
+			out = append(out, r)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return mustJSON(out)
+}
+
+func (s *Server) handle(ctx context.Context, msg []byte, batched bool) []byte {
 	var req request
 	if err := json.Unmarshal(msg, &req); err != nil {
 		return mustJSON(response{JSONRPC: "2.0", Error: &rpcError{Code: codeParse, Message: "parse error"}})
@@ -128,8 +173,15 @@ func (s *Server) Handle(ctx context.Context, msg []byte) []byte {
 	}
 	switch req.Method {
 	case "initialize":
+		if batched {
+			return fail(codeInvalidRequest, "initialize must not be part of a batch")
+		}
+		var p struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		_ = json.Unmarshal(req.Params, &p) // a missing or odd version negotiates to the latest
 		return reply(map[string]any{
-			"protocolVersion": ProtocolVersion,
+			"protocolVersion": negotiate(p.ProtocolVersion),
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]string{"name": s.name, "version": s.version},
 		})
