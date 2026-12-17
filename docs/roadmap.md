@@ -27,9 +27,19 @@ and the `spec-tasks-done` doctor warning) is `.trilha/specs/015-fase-0-do-roadma
 ## Watching
 
 - A2A 1.0 (Agent2Agent): 1.0.0 released 2026-03-12 and 1.0.1 on 2026-05-28 (github.com/a2aproject/A2A); this protocol does not implement it, revisit when trilha-cloud needs agent-to-agent interop.
-- MCP revision 2026-07-28 (stateless, `server/discover`): plan in issue #21, not implemented.
 
 ## Delivered in 0.4
+
+### 0.4.2 — MCP 2026-07-28 next to the older revisions
+
+`trilha-spec mcp` serves MCP 2026-07-28 (#21) as a dual-era server, the transition the revision
+itself prescribes (basic/versioning): a request with `io.modelcontextprotocol/protocolVersion`
+and `clientCapabilities` in `_meta` is answered without `initialize`, `server/discover` is new,
+results carry `resultType`, `serverInfo` and, for discovery, `ttlMs`/`cacheScope`; an unknown
+version answers -32022 and a malformed request -32602. Clients of 2025-03-26, 2025-06-18 and
+2025-11-25 see no change: their answers are byte-identical to 0.4.1. Not implemented because
+optional and unused here: the tasks extension, `subscriptions/listen`, multi round-trip requests,
+per-request logging, `tools/list` pagination and `instructions`. The protocol stays 0.4.
 
 ### 0.4.1 — MCP version negotiation, Dependabot
 

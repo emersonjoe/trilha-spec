@@ -16,13 +16,22 @@ import (
 	"sync"
 )
 
-// ProtocolVersion is the newest MCP revision implemented, the one answered
-// when a client asks for a revision this server does not know.
+// ProtocolVersion is the newest MCP revision negotiated through initialize
+// (the "legacy" era of revision 2026-07-28), the one answered when a client
+// asks initialize for a revision this server does not know.
 const ProtocolVersion = "2025-11-25"
 
-// SupportedVersions lists the revisions the server negotiates, newest first.
-// The three share the stdio framing and the initialize/tools surface used here.
+// SupportedVersions lists the revisions the server negotiates through
+// initialize, newest first. The three share the stdio framing and the
+// initialize/tools surface used here.
 var SupportedVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26"}
+
+// ModernVersions lists the revisions served without initialize, newest first:
+// every request carries its version and client capabilities in _meta
+// (2026-07-28, basic/versioning). The server is dual-era: an initialize
+// request selects the legacy semantics, a request with that _meta is served
+// statelessly, and both may arrive on the same process.
+var ModernVersions = []string{"2026-07-28"}
 
 // negotiate follows the lifecycle page, identical in the three revisions: the
 // requested version when supported, otherwise the latest supported one.
@@ -48,7 +57,9 @@ type Tool struct {
 	Func   ToolFunc
 }
 
-// Server answers initialize, ping, tools/list and tools/call.
+// Server answers initialize, ping, tools/list and tools/call (legacy
+// revisions) and server/discover, tools/list and tools/call with per-request
+// _meta (2026-07-28).
 type Server struct {
 	name, version string
 	tools         []*Tool
@@ -91,6 +102,7 @@ type response struct {
 type rpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+	Data    any    `json:"data,omitempty"`
 }
 
 const (
@@ -99,6 +111,8 @@ const (
 	codeMethodNotFound = -32601
 	codeInvalidParams  = -32602
 	codeInternal       = -32603
+	// codeUnsupportedVersion is UnsupportedProtocolVersionError (2026-07-28).
+	codeUnsupportedVersion = -32022
 )
 
 // ToolInfo is a tool as listed to the host.
@@ -171,6 +185,9 @@ func (s *Server) handle(ctx context.Context, msg []byte, batched bool) []byte {
 	fail := func(code int, msg string) []byte {
 		return mustJSON(response{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: code, Message: msg}})
 	}
+	if req.Method != "initialize" && isModern(req) {
+		return s.handleModern(ctx, req, batched)
+	}
 	switch req.Method {
 	case "initialize":
 		if batched {
@@ -188,15 +205,7 @@ func (s *Server) handle(ctx context.Context, msg []byte, batched bool) []byte {
 	case "ping":
 		return reply(map[string]any{})
 	case "tools/list":
-		infos := make([]ToolInfo, 0, len(s.tools))
-		for _, t := range s.tools {
-			schema := t.Schema
-			if len(schema) == 0 {
-				schema = json.RawMessage(`{"type":"object","properties":{}}`)
-			}
-			infos = append(infos, ToolInfo{Name: t.Name, Description: t.Description, InputSchema: schema})
-		}
-		return reply(map[string]any{"tools": infos})
+		return reply(map[string]any{"tools": s.toolInfos()})
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -220,6 +229,20 @@ func (s *Server) handle(ctx context.Context, msg []byte, batched bool) []byte {
 	default:
 		return fail(codeMethodNotFound, "method not found: "+req.Method)
 	}
+}
+
+// toolInfos lists the tools in publication order, the same on every call
+// (2026-07-28 server/tools: deterministic order).
+func (s *Server) toolInfos() []ToolInfo {
+	infos := make([]ToolInfo, 0, len(s.tools))
+	for _, t := range s.tools {
+		schema := t.Schema
+		if len(schema) == 0 {
+			schema = json.RawMessage(`{"type":"object","properties":{}}`)
+		}
+		infos = append(infos, ToolInfo{Name: t.Name, Description: t.Description, InputSchema: schema})
+	}
+	return infos
 }
 
 func safeCall(ctx context.Context, t *Tool, args json.RawMessage) (out string, err error) {

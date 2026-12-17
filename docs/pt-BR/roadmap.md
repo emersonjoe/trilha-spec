@@ -27,9 +27,20 @@ runner, releases com binários em tags `v*`, adr/003 sobre a fonte única da ver
 ## Em observação
 
 - A2A 1.0 (Agent2Agent): 1.0.0 lançada em 2026-03-12 e 1.0.1 em 2026-05-28 (github.com/a2aproject/A2A); este protocolo não o implementa, rever quando o trilha-cloud precisar de interoperabilidade entre agentes.
-- Revisão MCP 2026-07-28 (sem sessão, `server/discover`): plano na issue #21, não implementada.
 
 ## Entregue na 0.4
+
+### 0.4.2 — MCP 2026-07-28 ao lado das revisões anteriores
+
+`trilha-spec mcp` serve o MCP 2026-07-28 (#21) como servidor de duas eras, a transição que a
+própria revisão prescreve (basic/versioning): uma requisição com
+`io.modelcontextprotocol/protocolVersion` e `clientCapabilities` em `_meta` é respondida sem
+`initialize`, `server/discover` é novo, os resultados levam `resultType`, `serverInfo` e, na
+descoberta, `ttlMs`/`cacheScope`; versão desconhecida responde -32022 e requisição malformada
+-32602. Clientes da 2025-03-26, 2025-06-18 e 2025-11-25 não veem mudança: as respostas são
+idênticas, byte a byte, às da 0.4.1. Não implementado por ser opcional e sem uso aqui: a
+extensão de tasks, `subscriptions/listen`, requisições de várias idas e voltas, logging por
+requisição, paginação de `tools/list` e `instructions`. O protocolo continua na 0.4.
 
 ### 0.4.1 — negociação de versão do MCP, Dependabot
 
