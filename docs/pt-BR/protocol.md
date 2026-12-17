@@ -251,9 +251,27 @@ network}, `constraints[]`. O protocolo carrega o manifesto; fazê-lo valer é pa
 
 ## 8. MCP
 
-`trilha-spec mcp` serve JSON-RPC 2.0 por stdio, uma mensagem por linha, revisões MCP
-2025-11-25, 2025-06-18 e 2025-03-26 (a revisão pedida pelo cliente é respondida quando suportada,
-senão 2025-11-25), só a capacidade `tools`. A revisão 2026-07-28 não está implementada (issue #21).
+`trilha-spec mcp` serve JSON-RPC 2.0 por stdio, uma mensagem por linha, só a capacidade `tools`. É
+um servidor de duas eras no sentido do MCP 2026-07-28 (basic/versioning), e as duas eras podem
+dividir o mesmo processo:
+
+- **2026-07-28**, sem `initialize`: toda requisição leva `io.modelcontextprotocol/protocolVersion`
+  e `io.modelcontextprotocol/clientCapabilities` (um objeto) em `params._meta`. O servidor
+  responde `server/discover` (`supportedVersions` = 2026-07-28, 2025-11-25, 2025-06-18,
+  2025-03-26; `capabilities` = `tools`), `tools/list` e `tools/call`; todo resultado leva
+  `resultType: "complete"` e `_meta["io.modelcontextprotocol/serverInfo"]`, e os dois resultados
+  de descoberta levam `ttlMs: 3600000` e `cacheScope: "public"`. Campo ausente ou malformado
+  responde -32602; versão desconhecida responde -32022 com `data.supported` e `data.requested`;
+  versão antiga em `_meta` responde -32602 (ela se negocia com `initialize`); `ping` e qualquer
+  outro método respondem -32601; uma requisição dessas dentro de um lote responde -32600.
+- **2025-11-25, 2025-06-18, 2025-03-26**: `initialize` responde a revisão pedida pelo cliente
+  quando suportada, senão 2025-11-25; depois `ping`, `tools/list`, `tools/call` e lotes JSON-RPC
+  (2025-03-26). Essas respostas são idênticas, byte a byte, às da 0.4.1.
+
+Não implementado, opcional e sem uso num servidor stdio só de ferramentas: a extensão de tasks
+(`io.modelcontextprotocol/tasks`), `subscriptions/listen`, requisições de várias idas e voltas
+(`input_required`), logging por requisição, paginação de `tools/list` (uma página) e
+`instructions` em `server/discover`.
 
 | Ferramenta | Escreve? | Argumentos |
 |---|---|---|

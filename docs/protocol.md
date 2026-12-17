@@ -248,9 +248,28 @@ a runner may add others), `command`, `model`, `tools` ⊂ {read, write, run, git
 
 ## 8. MCP
 
-`trilha-spec mcp` serves JSON-RPC 2.0 over stdio, newline-delimited, MCP revisions 2025-11-25, 2025-06-18 and
-2025-03-26 (the client's requested revision is answered when supported, otherwise 2025-11-25),
-capability `tools` only. Revision 2026-07-28 is not implemented (issue #21).
+`trilha-spec mcp` serves JSON-RPC 2.0 over stdio, newline-delimited, capability `tools` only. It is
+a dual-era server in the sense of MCP 2026-07-28 (basic/versioning), and both eras may share one
+process:
+
+- **2026-07-28**, no `initialize`: every request carries `io.modelcontextprotocol/protocolVersion`
+  and `io.modelcontextprotocol/clientCapabilities` (an object) in `params._meta`. The server answers
+  `server/discover` (`supportedVersions` = 2026-07-28, 2025-11-25, 2025-06-18, 2025-03-26;
+  `capabilities` = `tools`), `tools/list` and `tools/call`; every result carries
+  `resultType: "complete"` and `_meta["io.modelcontextprotocol/serverInfo"]`, and the two
+  discovery results carry `ttlMs: 3600000` and `cacheScope: "public"`. A missing or malformed
+  field answers -32602; an unknown version answers -32022 with `data.supported` and
+  `data.requested`; a legacy version in `_meta` answers -32602 (it is negotiated with
+  `initialize`); `ping` and every other method answer -32601; such a request inside a batch
+  answers -32600.
+- **2025-11-25, 2025-06-18, 2025-03-26**: `initialize` answers the client's requested revision
+  when supported, otherwise 2025-11-25; then `ping`, `tools/list`, `tools/call`, and JSON-RPC
+  batches (2025-03-26). These answers are byte-identical to 0.4.1.
+
+Not implemented, optional and unused by a tools-only stdio server: the tasks extension
+(`io.modelcontextprotocol/tasks`), `subscriptions/listen`, multi round-trip requests
+(`input_required`), per-request logging, pagination of `tools/list` (one page) and
+`instructions` in `server/discover`.
 
 | Tool | Write? | Arguments |
 |---|---|---|
